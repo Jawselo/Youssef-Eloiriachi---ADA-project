@@ -1,0 +1,25 @@
+# Raw data (too large for GitHub; downloaded via code/01_get_data.py)
+data/raw/
+*.csv
+*.zip
+
+# Allow the small cleaned dataset if under 100 MB
+!data/transfers_clean.csv
+
+# Course materials / local reference files
+*.html
+*_files/
+project slides.pdf
+project-shipping-guidelines.pdf
+
+# Python & Jupyter caches
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
