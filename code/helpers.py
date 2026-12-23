@@ -1,6 +1,7 @@
 """Shared helper functions for cleaning, feature engineering, and modelling."""
 
 from pathlib import Path
+import numpy as np
 import pandas as pd
 
 # Standardize confederation names (including German labels in countries.csv)
@@ -97,6 +98,24 @@ COUNTRY_CONFED_OVERRIDES = {
 }
 
 TOP_5_LEAGUES = {"GB1", "ES1", "IT1", "L1", "FR1"}
+TOP_5_UEFA_NATIONS = {"England", "France", "Germany", "Italy", "Spain"}
+
+
+def split_uefa_top5(df: pd.DataFrame) -> pd.Series:
+    """Split UEFA into UEFA_Top5 (England, France, Germany, Italy, Spain) and UEFA_Other."""
+    def _map(row) -> str:
+        if row["confederation"] == "UEFA":
+            return "UEFA_Top5" if row["country_of_citizenship"] in TOP_5_UEFA_NATIONS else "UEFA_Other"
+        return str(row["confederation"])
+
+    return df.apply(_map, axis=1)
+
+
+def group_nationalities_by_min_count(series: pd.Series, min_count: int = 100) -> pd.Series:
+    """Keep nationalities with at least min_count observations; group the rest as 'Other'."""
+    counts = series.value_counts()
+    keep = set(counts[counts >= min_count].index)
+    return series.where(series.isin(keep), "Other")
 
 
 def get_data_dir() -> Path:
@@ -123,3 +142,44 @@ def build_confederation_lookup(countries: pd.DataFrame, national_teams: pd.DataF
             lookup.setdefault(key, CONFED_MAP[val])
     lookup.update(COUNTRY_CONFED_OVERRIDES)
     return lookup
+
+
+def group_buying_league(league_series: pd.Series) -> pd.Series:
+    """Group buying league into Top-5 European leagues individually, 'Other', or 'Unknown'."""
+    def _map_league(val: object) -> str:
+        if pd.isna(val) or val == "Unknown":
+            return "Unknown"
+        s = str(val)
+        return s if s in TOP_5_LEAGUES else "Other"
+
+    return league_series.map(_map_league)
+
+
+def summarize_ols(model, title: str = "OLS Summary", hide_prefixes: tuple[str, ...] = ("C(transfer_season)",)) -> pd.DataFrame:
+    """Return a compact, readable OLS coefficient table hiding nuisance fixed-effect dummies."""
+    print(f"=== {title} ===")
+    print(f"N = {int(model.nobs):,} | R² = {model.rsquared:.4f} | Adj. R² = {model.rsquared_adj:.4f}")
+
+    keep_idx = [
+        idx for idx in model.params.index
+        if not any(idx.startswith(p) for p in hide_prefixes)
+    ]
+    tbl = pd.DataFrame({
+        "coef": model.params[keep_idx],
+        "std_err": model.bse[keep_idx],
+        "p_value": model.pvalues[keep_idx],
+        "pct_effect": np.where(
+            pd.Index(keep_idx) == "Intercept",
+            np.nan,
+            (np.exp(model.params[keep_idx]) - 1) * 100,
+        ),
+    })
+    tbl["sig"] = tbl["p_value"].map(
+        lambda p: "***" if p < 0.001 else ("**" if p < 0.01 else ("*" if p < 0.05 else ""))
+    )
+    tbl.index = [
+        idx.replace("C(", "").split(", Treatment")[0] + "[" + idx.split("[T.")[1]
+        if "[T." in idx else idx
+        for idx in tbl.index
+    ]
+    return tbl.round(4)
