@@ -1,0 +1,257 @@
+% SIAM Article Template
+\documentclass[final,onefignum,onetabnum,oneside]{siamart171218}
+
+\input{ex_shared}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+
+\headers{Passport Premiums in Football Transfers}{Youssef Eloiriachi}
+\title{Does a Football Player's Passport Affect Their Price? Evidence from Transfermarkt}
+\author{Youssef Eloiriachi\thanks{HEC Lausanne, University of Lausanne.}}
+
+\ifpdf
+\hypersetup{
+  pdftitle={Does a Football Player's Passport Affect Their Price? Evidence from Transfermarkt},
+  pdfauthor={Youssef Eloiriachi}
+}
+\fi
+
+\setlength{\oddsidemargin}{\dimexpr(\paperwidth-\textwidth)/2 - 1in\relax}
+\setlength{\evensidemargin}{\oddsidemargin}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Every year, football clubs spend billions of euros on player transfers, yet it is still unclear whether clubs pay extra simply because of a player's nationality or region of origin. In this paper, I test whether a player's passport independently explains differences in transfer fees once we control for age, position, recent on-pitch performance, buying league, and transfer season. Using relational Transfermarkt data from Kaggle, I build a cleaned dataset of 16,458 paid transfers between July 2013 and June 2026, including 7,493 transfers with full 12-month pre-transfer match statistics. Starting from a simple multiple linear regression (OLS) on log transfer fees and adding controls step by step, I find that buying-league wealth explains why African players initially appear more expensive. However, even after controlling for buying league and performance, players from Top-5 European nations (+66.3\%) and South America (+97.3\%) still command large premiums over other European players. At the country level, English (+122.0\%), Argentine (+103.1\%), and Brazilian (+73.9\%) players carry the largest premiums, which holds across position and full-sample robustness checks. Finally, comparing OLS and Ridge regression against a Random Forest on an 80/20 split shows that the linear models generalize slightly better (Test $R^2 = 0.464$ vs. $0.446$), while permutation importance still ranks nationality as a top-five predictor.
+\end{abstract}
+
+\begin{keywords}
+football transfer market, nationality premium, linear regression, Ridge regression, random forest
+\end{keywords}
+
+\section{Introduction}
+The global football transfer market moves billions of euros every year, and transfer fees often seem hard to explain using match statistics alone. Two players with similar ages, positions, and goal numbers can sell for very different prices. Fans and analysts often suggest that clubs pay a "passport premium" for certain nationalities, such as English players in the Premier League or Brazilian and Argentine attackers, while undervaluing players from smaller footballing nations.
+
+In this project, I investigate whether a player's nationality or region of origin independently explains variations in their transfer fee. Rather than looking at raw averages, which can be misleading if players from certain countries mostly play in richer leagues, we need to compare players with similar athletic profiles moving into similar leagues.
+
+To do this, I combine seven relational tables from the Transfermarkt dataset on Kaggle and build a step-by-step modelling pipeline. I start with a simple Ordinary Least Squares (OLS) regression on log transfer fees, then add buying-league controls, split Europe into Top-5 football nations versus the rest of Europe, and test individual countries with at least 100 transfers. I also check whether the results survive when restricting to attackers and midfielders or expanding to all 16,458 paid transfers. Finally, I compare OLS and Ridge regression against a Random Forest regression on an 80/20 train/test split to see if non-linear interactions improve predictions.
+
+The rest of the paper follows the required structure: Section 3 states the research question and background, Section 4 explains the methodology, Section 5 describes the dataset and cleaning steps, Section 6 covers the implementation choices, Section 7 presents the results and diagnostics, Section 8 concludes, and the Appendix declares all tools used.
+
+\section{The research question and the relevant literature}
+My central research question is: \textit{Does a football player's nationality or region of origin independently explain variations in their transfer fee?}
+
+In sports economics, transfer fees are commonly studied using hedonic pricing models, where a player's price is broken down into observable traits such as age, position, minutes played, goals, and assists. Carmichael, Forrest, and Simmons \cite{Carmichael1999} showed how hedonic regressions can explain transfer fees while highlighting selection issues between transferred and non-transferred players. Frick \cite{Frick2007} reviewed European football labour markets and documented how player mobility, league rules, and origin affect market valuations. Similarly, Bryson, Frick, and Simmons \cite{Bryson2013} showed that scarce player traits and nationality dummies can carry independent premiums in European football.
+
+Building on this literature, several mechanisms explain why nationality might still matter even after controlling for performance:
+\begin{itemize}
+  \item \textbf{Homegrown rules and quotas:} Leagues such as the English Premier League require clubs to register a minimum number of locally trained players, which makes domestic passports scarce and drives up prices for English players.
+  \item \textbf{Reputation and scouting bias:} Traditional football powerhouses (such as Brazil, Argentina, France, and Italy) have strong global reputations and established scouting networks, which may lead clubs to pay more for players from those countries.
+  \item \textbf{League wealth differences:} If players from certain regions tend to move into wealthier leagues, a simple comparison of average fees will mix up the buying club's budget with the player's passport.
+\end{itemize}
+
+Because of this third point, it is important not only to control for on-pitch performance and age, but also to control for the buying league and whether the transfer is domestic.
+
+\section{The methodology applied}
+To test this research question, I use three main models in sequence.
+
+\subsection{Multiple Linear Regression (OLS)}
+My primary model is a log-linear regression estimated by Ordinary Least Squares (OLS):
+\begin{equation}
+  \log(\text{transfer\_fee}_i) = \beta_0 + \beta_1 \cdot \text{Origin}_i + \gamma \cdot \text{Controls}_i + \varepsilon_i.
+\end{equation}
+I use $\log(\text{transfer\_fee})$ as the target variable instead of raw euros for two reasons. First, raw transfer fees are heavily right-skewed, with a small number of very expensive transfers pulling a linear model in raw euros. Taking the natural logarithm makes the distribution much closer to normal (Figure~\ref{fig:fee_dist}). Second, log-linear coefficients have a natural economic meaning: a coefficient $\beta$ corresponds to an approximate percentage difference of $(e^{\beta} - 1) \times 100\%$ in transfer fee, rather than a flat euro amount that would be unrealistic for both a 500,000 EUR player and a 50 million EUR player.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/fig1_fee_distribution.png}
+  \caption{Distribution of paid transfer fees in Sample A ($N = 7,493$) in raw million EUR (left) and after natural log transformation (right).}
+  \label{fig:fee_dist}
+\end{figure}
+
+To group players by region of origin, I use FIFA's six continental confederations: \texttt{UEFA} (Europe), \texttt{CONMEBOL} (South America), \texttt{CAF} (Africa), \texttt{CONCACAF} (North and Central America and the Caribbean), \texttt{AFC} (Asia), and \texttt{OFC} (Oceania). I build four progressive OLS specifications on the sample with observed pre-transfer match statistics ($N = 7,493$):
+\begin{itemize}
+  \item \textbf{Model 1 (Baseline):} FIFA confederation (\texttt{UEFA} as reference), age at transfer, position (\texttt{Attack} as reference), 12-month minutes, goals, assists, and transfer season fixed effects.
+  \item \textbf{Model 2 (+ Buying League):} Adds grouped buying league (\texttt{to\_league\_grouped}, with \texttt{Other} as reference) and a binary flag for transfers to the player's home country (\texttt{is\_home\_country\_transfer}).
+  \item \textbf{Model 3 (UEFA Split):} Splits \texttt{UEFA} into \texttt{UEFA\_Top5} (England, France, Germany, Italy, Spain) and \texttt{UEFA\_Other} (reference) to check whether pooling all European nations hides differences inside Europe.
+  \item \textbf{Model 4 (Individual Nationalities):} Replaces broad regions with individual country dummies for all nationalities that have at least 100 transfers in the sample (23 countries), grouping smaller countries into \texttt{Other} (reference).
+\end{itemize}
+All OLS models use heteroskedasticity-robust standard errors (\texttt{HC3}) so that p-values and confidence intervals stay valid even when error variance differs across fee levels.
+
+\subsection{Ridge Regression and Random Forest Regression}
+To check whether OLS suffers from overfitting across many country and season dummies or misses non-linear patterns (such as non-linear age curves or interactions between nationality and buying league), I compare three models on an 80/20 train/test split (Model 5) using the same features as Model 4:
+\begin{itemize}
+  \item \textbf{OLS} as the unregularized linear baseline.
+  \item \textbf{Ridge Regression (\texttt{RidgeCV})} to test whether shrinking noisy dummy coefficients improves out-of-sample accuracy.
+  \item \textbf{Random Forest Regression (\texttt{RandomForestRegressor})} to test whether a non-linear tree ensemble captures interactions that linear models miss.
+\end{itemize}
+Models are compared on unseen test data using out-of-sample $R^2$ and Root Mean Squared Error (RMSE). For Random Forest, which does not have $\beta$ coefficients or p-values, I also compute permutation feature importance on the test set to see how much test $R^2$ drops when each input feature is randomly shuffled.
+
+\section{The data set: its source, and how it was cleaned}
+This project uses the \textit{Football Data from Transfermarkt} dataset from Kaggle (\texttt{davidcariboo/player-scores}, CC0 Public Domain). Rather than using a single flat table, I combine seven relational tables: \texttt{transfers.csv} (175,165 historical transfer records), \texttt{players.csv} (50,149 player profiles), \texttt{appearances.csv} (1,894,350 match-level records from July 2012 to June 2026), \texttt{clubs.csv} (796 clubs), \texttt{competitions.csv} (65 competitions), \texttt{countries.csv} (124 countries), and \texttt{national\_teams.csv} (124 national teams).
+
+Starting from 175,165 rows in \texttt{transfers.csv}, I first remove 96,085 zero-fee records and rows with missing fees, leaving 17,554 transfers with a positive fee (\texttt{transfer\_fee > 0}). In Transfermarkt, a fee of zero mixes together free transfers at the end of a contract, unpaid loans, and undisclosed fees, so including them would distort a price analysis. Removing them means our study focuses strictly on transfers where a positive fee was paid. Next, because \texttt{appearances.csv} only begins on 3 July 2012, I restrict the sample to transfers between 1 July 2013 and 30 June 2026 (16,478 rows). This ensures every transfer has a full 12-month window of prior match data available and removes future-dated entries.
+
+I merge \texttt{players.csv} on \texttt{player\_id} and drop 2 rows missing either nationality or date of birth, leaving 16,476 rows. After computing each player's age on the transfer date and keeping plausible ages between 14 and 45, I obtain a final cleaned dataset of \textbf{16,458 transfers} (\texttt{3.74 MB}). I use \texttt{country\_of\_citizenship} as the nationality variable because it is far more complete than \texttt{country\_of\_birth} (269 vs. 5,885 missing values in \texttt{players.csv}) and directly reflects sporting eligibility and quota rules. I intentionally exclude \texttt{contract\_expiration\_date} from the historical dataset: in \texttt{players.csv}, this column only records the contract expiration date at the time the data was scraped, not how much time was left on the contract when a past transfer took place, and it is missing for 18,569 players.
+
+To study broader regional effects, I map each player's citizenship to its FIFA confederation (\texttt{UEFA}, \texttt{CONMEBOL}, \texttt{CONCACAF}, \texttt{CAF}, \texttt{AFC}, \texttt{OFC}) using \texttt{countries.csv}, \texttt{national\_teams.csv}, and standardized overrides in \texttt{code/helpers.py} for 42 countries missing from those lookup tables (such as Côte d'Ivoire, Cameroon, and Mali) as well as separating South America (\texttt{CONMEBOL}) from North/Central America (\texttt{CONCACAF}). To avoid using future match results to explain a past transfer price, I aggregate \texttt{appearances.csv} strictly over the 365 days before each transfer date, computing total appearances, minutes played, goals, assists, yellow cards, and red cards. Because \texttt{appearances.csv} mainly tracks major European competitions, 7,493 transfers have positive pre-transfer minutes (\texttt{minutes\_12m > 0}, Sample A), while 8,965 involve players arriving from uncovered leagues or academies (\texttt{has\_prior\_12m\_apps = 0}). Finally, I join \texttt{clubs.csv} and \texttt{competitions.csv} using both the buying and selling club IDs (labelling uncovered clubs as \texttt{Unknown}) to identify the destination league and whether the transfer was domestic or within the player's home country. Table~\ref{tab:attrition} summarizes the row counts at each cleaning step.
+
+\begin{table}[H]
+  \centering
+  \caption{Data cleaning attrition from raw Transfermarkt tables to the final analysis datasets.}
+  \label{tab:attrition}
+  \begin{tabular}{lr}
+    \toprule
+    Filtering step & Remaining rows \\
+    \midrule
+    Raw \texttt{transfers.csv} & 175,165 \\
+    Positive fee (\texttt{transfer\_fee > 0}) & 17,554 \\
+    Transfer date in 2013-07-01 to 2026-06-30 & 16,478 \\
+    Non-missing citizenship and date of birth & 16,476 \\
+    Plausible age at transfer ($14 \le \text{age} \le 45$) & 16,458 \\
+    \midrule
+    Sample A: observed prior 12-month matches (\texttt{minutes\_12m > 0}) & 7,493 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{The implementation}
+The project is organized into a modular Python pipeline in \texttt{code/} so each stage can be run independently from top to bottom on a fresh kernel:
+\begin{enumerate}
+  \item \texttt{code/01\_get\_data.py} checks \texttt{data/raw/} and downloads the Kaggle dataset via \texttt{kagglehub} if needed, ensuring full reproducibility without storing large raw files in the repository.
+  \item \texttt{code/02\_clean.ipynb} runs the cleaning and merging pipeline and exports \texttt{data/transfers\_clean.csv}. To keep memory usage low when loading \texttt{appearances.csv} (1.89 million rows), only the needed columns are read and filtered to players present in the paid transfer sample before aggregating the 365-day pre-transfer window.
+  \item \texttt{code/03\_model.ipynb} loads \texttt{data/transfers\_clean.csv} (which keeps all raw league and nationality columns ungrouped) and applies model-specific groupings only where needed:
+  \begin{itemize}
+    \item \textbf{OLS Models 1 to 4 and Robustness Checks:} Estimated using \texttt{statsmodels} (\texttt{smf.ols}) with \texttt{HC3} robust standard errors. Model~1 uses no league controls and tests broad FIFA confederations across all countries. Starting in Model~2 (and continuing in Models 3, 4, and 5), \texttt{group\_buying\_league()} is applied to reduce over 50 destination leagues into the Top-5 European leagues (\texttt{GB1}, \texttt{ES1}, \texttt{IT1}, \texttt{L1}, \texttt{FR1}), \texttt{Other}, and \texttt{Unknown}, avoiding noisy coefficients on small leagues. In Model~3, \texttt{split\_uefa\_top5()} splits only \texttt{UEFA} into \texttt{UEFA\_Top5} and \texttt{UEFA\_Other}. Only in Model~4 (its robustness checks, and Model~5) do we apply \texttt{group\_nationalities\_by\_min\_count()} with a threshold of $N \ge 100$ transfers in Sample~A, keeping 23 individual countries (5,261 of 7,493 rows) and grouping smaller countries into \texttt{Other} so every country estimate has sufficient statistical power.
+    \item \textbf{Model 5 (OLS vs. RidgeCV vs. Random Forest):} Uses the exact same feature set as Model~4 inside \texttt{scikit-learn} \texttt{Pipeline} objects. A \texttt{ColumnTransformer} standardizes the numeric controls (\texttt{StandardScaler}) so \texttt{RidgeCV} penalizes features fairly across different scales, and one-hot encodes the categorical features. \texttt{RidgeCV} selects $\alpha$ over 20 log-spaced values from $0.01$ to $1000$ ($\alpha = 7.85$). For \texttt{RandomForestRegressor}, I set \texttt{n\_estimators = 200}, \texttt{max\_depth = 15}, and \texttt{min\_samples\_leaf = 5} to prevent trees from memorizing noise while keeping runtime fast on standard CPU hardware. A fixed seed (\texttt{random\_state = 42}) guarantees reproducibility across the 80/20 train/test split, tree training, and test-set permutation importance (\texttt{n\_repeats = 5}).
+  \end{itemize}
+  \item \texttt{code/04\_figures.ipynb} regenerates all six figures in \texttt{figures/} at 300 DPI.
+  \item \texttt{code/helpers.py} stores shared functions (confederation lookup, league grouping, nationality grouping, and summary formatting) so no logic is duplicated across notebooks.
+\end{enumerate}
+
+\section{Results}
+
+\subsection{Broad Regions and Buying-League Controls (Models 1 to 3)}
+Table~\ref{tab:ols_summary} and Figure~\ref{fig:regions} summarize how our regional findings evolve as we add controls. In the baseline Model 1 ($R^2 = 0.2663$), African players (\texttt{CAF}, $+19.1\%, p = 0.0001$) and South American players (\texttt{CONMEBOL}, $+62.2\%, p < 0.0001$) both appear significantly more expensive than \texttt{UEFA} players.
+
+However, adding buying-league controls and \texttt{is\_home\_country\_transfer} in Model 2 raises $R^2$ sharply to $0.4712$ and changes the picture: the \texttt{CAF} coefficient drops to $+7.4\%$ and is no longer statistically significant at the 5\% level ($p = 0.0737$). This shows that the apparent African premium in Model 1 was largely a buying-league effect rather than a pure passport effect. By contrast, \texttt{CONMEBOL} grows to $+74.6\%$ ($p < 0.0001$). All Top-5 buying leagues pay large premiums over \texttt{Other} leagues, led by the English Premier League (\texttt{GB1}, $+546.0\%$), while domestic home-country transfers are $20.0\%$ cheaper on average ($p < 0.0001$).
+
+In Model 3 ($R^2 = 0.4836$), splitting \texttt{UEFA} into \texttt{UEFA\_Top5} and \texttt{UEFA\_Other} shows why pooling Europe was misleading: players from Top-5 European nations sell for \textbf{+66.3\%} more than players from the rest of Europe ($p < 0.0001$), while \texttt{CONMEBOL} players sell for \textbf{+97.3\%} more ($p < 0.0001$) and \texttt{CAF} players sell for $+20.8\%$ more ($p < 0.0001$) relative to \texttt{UEFA\_Other}.
+
+\begin{table}[H]
+  \centering
+  \caption{Summary of OLS Models 1 to 4 on Sample A ($N = 7,493$).}
+  \label{tab:ols_summary}
+  \begin{tabular}{llcc}
+    \toprule
+    Model & Key Origin Variable & $R^2$ & Adj. $R^2$ \\
+    \midrule
+    Model 1 & \texttt{confederation} (no league controls) & 0.2663 & 0.2638 \\
+    Model 2 & \texttt{confederation} + buying league & 0.4712 & 0.4690 \\
+    Model 3 & \texttt{UEFA\_Top5} vs. \texttt{UEFA\_Other} + buying league & 0.4836 & 0.4813 \\
+    Model 4 & 23 nationalities ($N \ge 100$) vs. \texttt{Other} & 0.4984 & 0.4950 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{figures/fig2_region_effects.png}
+  \caption{Estimated regional transfer fee differences (with 95\% confidence intervals) before and after adding buying-league controls (left) and after splitting UEFA into Top-5 vs. Other nations (right).}
+  \label{fig:regions}
+\end{figure}
+\FloatBarrier
+
+\subsection{Individual Nationalities (Model 4)}
+Figure~\ref{fig:nationalities} displays the results of Model 4 ($R^2 = 0.4984$), comparing each of the 23 major nationalities against \texttt{Other} smaller nations. Even within \texttt{UEFA\_Top5}, premiums are not uniform. \textbf{England} ranks first overall at \textbf{+122.0\%} ($p < 0.0001$), even after controlling for Premier League transfers and home-country moves, which is consistent with Premier League homegrown quota rules. \textbf{Argentina (+103.1\%)}, \textbf{Brazil (+73.9\%)}, \textbf{Italy (+59.2\%)}, \textbf{France (+55.9\%)}, \textbf{C\^{o}te d'Ivoire (+50.4\%)}, \textbf{Portugal (+33.6\%)}, \textbf{Croatia (+30.9\%)}, and \textbf{Spain (+27.0\%)} also show statistically significant premiums, whereas \textbf{Germany (+11.2\%, $p = 0.177$)} does not differ significantly from \texttt{Other}. At the lower end, Denmark ($-29.8\%$), Russia ($-40.1\%$), Greece ($-43.3\%$), and Ukraine ($-58.2\%$) show negative coefficients, likely reflecting lower-fee domestic transfers within those leagues that are grouped into the \texttt{Other} buying-league category.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.80\textwidth]{figures/fig3_nationality_premiums.png}
+  \caption{Model 4 nationality effects ($N \ge 100$ vs. \texttt{Other}) controlling for age, position, 12-month performance, buying league, home-country flag, and season. Green bars indicate significant positive premiums ($p < 0.05$), pink bars significant discounts, and grey bars non-significant differences.}
+  \label{fig:nationalities}
+\end{figure}
+\FloatBarrier
+
+\subsection{Diagnostics and Robustness Checks}
+Figure~\ref{fig:diag} checks the OLS assumptions for Model 4. Residuals are centered near zero across fitted values, and the Normal Q-Q plot follows the 45-degree line closely with only a mild left tail from a few unusually low-fee transfers. A slight variation in spread across fitted values confirms why using \texttt{HC3} robust standard errors is appropriate.
+
+To verify that our findings are not driven by sample selection or position differences, we run two robustness checks (Figure~\ref{fig:robust}):
+\begin{enumerate}
+  \item \textbf{Attackers and Midfielders only:} Restricting to positions where goals and assists directly measure on-pitch contribution raises $R^2$ to $0.5098$, and all main premiums remain strong, with England's premium increasing to $+152.1\%$.
+  \item \textbf{Full 16,458-transfer sample:} Including the 8,965 transfers with \texttt{minutes\_12m = 0} via the \texttt{has\_prior\_12m\_apps} indicator ($R^2 = 0.4719$) preserves the core premiums for Argentina ($+127.3\%$), Brazil ($+120.1\%$), England ($+107.5\%$), Italy ($+46.2\%$), France ($+37.5\%$), Portugal ($+23.4\%$), and Spain ($+20.2\%$), while C\^{o}te d'Ivoire ($+12.3\%, p = 0.24$) loses significance.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/fig5_residuals_diagnostics.png}
+  \caption{Model 4 residual diagnostics: Residuals vs. Fitted values (left) and Normal Q-Q plot (right).}
+  \label{fig:diag}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.84\textwidth]{figures/fig6_robustness_checks.png}
+  \caption{Comparison of key nationality premiums across Sample A ($N = 7,493$), Attackers and Midfielders only, and the Full Sample ($N = 16,458$).}
+  \label{fig:robust}
+\end{figure}
+\FloatBarrier
+
+\subsection{OLS vs. RidgeCV vs. Random Forest (Model 5)}
+Table~\ref{tab:ml_comp} and Figure~\ref{fig:ml_comp} compare out-of-sample performance on the 20\% test set. Random Forest achieves a much higher training $R^2$ ($0.7113$), but drops to $0.4456$ on unseen test transfers, showing clear overfitting. Both linear models generalize better, with RidgeCV ($\text{Test } R^2 = 0.4636$, $\text{RMSE} = 1.1553$) slightly outperforming plain OLS ($\text{Test } R^2 = 0.4632$, $\text{RMSE} = 1.1558$). This indicates that once transfer fees are log-transformed, the pricing relationship is largely linear and additive. At the same time, permutation importance on the Random Forest test set confirms that \texttt{nationality\_grouped} ranks fifth overall ($0.0299$), ahead of assists ($0.0181$), home-country transfer flag ($0.0168$), transfer season ($0.0049$), and position ($0.0018$).
+
+\begin{table}[H]
+  \centering
+  \caption{Out-of-sample comparison on the 80/20 train/test split (\texttt{random\_state = 42}).}
+  \label{tab:ml_comp}
+  \begin{tabular}{lccc}
+    \toprule
+    Model & Train $R^2$ & Test $R^2$ & Test RMSE \\
+    \midrule
+    OLS (Model 4 features) & 0.5057 & 0.4632 & 1.1558 \\
+    RidgeCV ($\alpha = 7.85$) & 0.5056 & \textbf{0.4636} & \textbf{1.1553} \\
+    Random Forest & 0.7113 & 0.4456 & 1.1745 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.88\textwidth]{figures/fig4_model_comparison_importance.png}
+  \caption{Out-of-sample $R^2$ comparison (left) and Random Forest permutation feature importance on the test set (right).}
+  \label{fig:ml_comp}
+\end{figure}
+\FloatBarrier
+
+\section{Conclusion}
+This study shows that a football player's nationality and region of origin independently explain meaningful variation in transfer fees, even after controlling for age, position, 12-month pre-transfer performance, buying league, and season. Two main lessons stand out. First, controlling for buying league is essential: an apparent African (\texttt{CAF}) premium disappears once we account for where players are sold, whereas \texttt{UEFA\_Top5} and \texttt{CONMEBOL} premiums remain large and statistically significant. Second, at the individual country level, English ($+122.0\%$), Argentine ($+103.1\%$), and Brazilian ($+73.9\%$) players command the strongest premiums, and these findings hold across position and full-sample robustness checks. Finally, linear models (OLS and RidgeCV) outperform Random Forest out-of-sample, showing that a simple, interpretable log-linear specification is well suited to this problem.
+
+Several limitations remain. First, dropping zero-fee transfers restricts the analysis to paid transfers (the intensive margin). Second, the dataset lacks historical contract length remaining at the exact date of each transfer, which is an important unobserved factor in real negotiations. Third, \texttt{appearances.csv} mainly covers major European competitions, leaving pre-transfer match statistics unobserved for players arriving directly from outside Europe. Future work with historical contract data and broader South American and African match logs could further sharpen these estimates.
+
+\appendix
+\section{Declaration of tools used}
+In accordance with Section 5 and Section 6 of the project requirements, I declare that I used an AI coding assistant (Google Gemini / Antigravity) during this project for the following tasks:
+\begin{itemize}
+  \item Assisting with repository setup (\texttt{.gitignore}, \texttt{requirements.txt}, \texttt{README.md}, and \texttt{code/01\_get\_data.py}).
+  \item Writing and structuring the data-cleaning pipeline (\texttt{code/02\_clean.ipynb}), shared helper functions (\texttt{code/helpers.py}), modelling scripts (\texttt{code/03\_model.ipynb}), and figure generation code (\texttt{code/04\_figures.ipynb}).
+  \item Drafting and formatting the text and LaTeX tables of this report (\texttt{ex\_article.tex}).
+\end{itemize}
+All data-cleaning rules, model specifications, statistical interpretations, and final edits were reviewed, verified, and approved by me. No other generative AI tools or external codebases were used.
+
+\begin{thebibliography}{9}
+\bibitem{Carmichael1999}
+{\sc F.~Carmichael, D.~Forrest, and R.~Simmons}, {\em The labour market in association football: Who gets transferred and for how much?}, Bulletin of Economic Research, 51 (1999), pp.~125--150.
+
+\bibitem{Frick2007}
+{\sc B.~Frick}, {\em The football players' labor market: Empirical evidence from the major European leagues}, Scottish Journal of Political Economy, 54 (2007), pp.~422--446.
+
+\bibitem{Bryson2013}
+{\sc A.~Bryson, B.~Frick, and R.~Simmons}, {\em The returns to scarce talent: Footedness and player remuneration in European soccer}, Journal of Sports Economics, 14 (2013), pp.~606--628.
+\end{thebibliography}
+
+\end{document}

@@ -11,7 +11,9 @@ data/raw/
 *_files/
 project slides.pdf
 project-shipping-guidelines.pdf
+project-requirements.pdf
 exploratory.ipynb
+paper_draft.md
 
 # Python & Jupyter caches
 __pycache__/
