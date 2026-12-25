@@ -119,12 +119,11 @@ def group_nationalities_by_min_count(series: pd.Series, min_count: int = 100) ->
 
 
 def get_data_dir() -> Path:
-    """Return the project data directory relative to the repo root."""
-    if Path("data").exists():
-        return Path("data")
-    if Path("../data").exists():
-        return Path("../data")
-    raise FileNotFoundError("Could not locate the 'data' directory.")
+    """Return the project data directory relative to helpers.py (<repo_root>/data)."""
+    data_dir = Path(__file__).resolve().parent.parent / "data"
+    if data_dir.exists():
+        return data_dir
+    raise FileNotFoundError(f"Could not locate the 'data' directory at {data_dir}.")
 
 
 def build_confederation_lookup(countries: pd.DataFrame, national_teams: pd.DataFrame) -> dict[str, str]:
