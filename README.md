@@ -10,16 +10,26 @@ pip install -r requirements.txt
 
 ## Reproduction Steps (in order)
 
+**Total runtime:** ~3–4 minutes on standard CPU / Nuvolos (or ~1 minute if starting directly from the included `data/transfers_clean.csv`).
+
+### Option A: Full reproduction from raw Kaggle data
 1. **Fetch raw data** (downloads the Kaggle Transfermarkt dataset into `data/raw/` if not already present; ~1–2 min):
    ```bash
    python code/01_get_data.py
    ```
 2. **Clean and merge tables** (produces `data/transfers_clean.csv`; ~30 sec):
    Run `code/02_clean.ipynb` top-to-bottom (`Restart Kernel and Run All`).
-3. **Fit models and evaluate** (Multiple Linear Regression and Random Forest Regression; ~1 min):
+3. **Fit models and evaluate** (OLS, RidgeCV, and Random Forest Regression; ~1 min):
    Run `code/03_model.ipynb` top-to-bottom.
-4. **Generate paper figures** (saves plots into `figures/`; ~15 sec):
+4. **Generate paper figures** (saves 6 plots into `figures/`; ~15 sec):
    Run `code/04_figures.ipynb` top-to-bottom.
+
+### Option B: Fast reproduction from the cleaned dataset
+`data/transfers_clean.csv` (3.74 MB) is already included in the repository as a frozen snapshot. To skip downloading the large raw files, start directly at **Step 3** (`code/03_model.ipynb`) and **Step 4** (`code/04_figures.ipynb`).
+
+## Presentation Video
+
+- `recording.mp4` (or link to be added once uploaded).
 
 ## Data Source & Licence
 
