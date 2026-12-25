@@ -14,6 +14,8 @@ project-shipping-guidelines.pdf
 project-requirements.pdf
 exploratory.ipynb
 paper_draft.md
+presentation_slides*.pptx
+Capture d'écran*
 
 # Python & Jupyter caches
 __pycache__/

@@ -29,7 +29,7 @@ pip install -r requirements.txt
 
 ## Presentation Video
 
-- `recording.mp4` (or link to be added once uploaded).
+- `recording.mp4` (15-minute project presentation).
 
 ## Data Source & Licence
 
